@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: roostersup-booking-agent
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_DAILY_LIMIT
+        value: "20"

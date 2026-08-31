@@ -1,0 +1,13 @@
+{
+  "name": "roostersup-booking-agent",
+  "version": "0.1.0",
+  "description": "Демо: AI-ассистент бронирования (Claude API + tool use) на примере RoosterSUP",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
