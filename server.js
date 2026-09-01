@@ -1,5 +1,5 @@
 // Сервер демо-агента бронирования RoosterSUP.
-// Логика: клиент шлёт историю чата -> сервер прогоняет её через Claude API
+// Логика: клиент шлёт историю чата -> сервер прогоняет её через Claude (через OpenRouter)
 // с двумя инструментами (check_availability, create_booking) -> крутит tool-use
 // цикл, пока модель не даст финальный текстовый ответ -> отдаёт его обратно.
 
@@ -11,11 +11,11 @@ const PORT = process.env.PORT || 3000;
 // DEMO_MODE=true (по умолчанию) — публичное демо для портфолио: дешёвая модель
 // и лимит запросов на IP, чтобы live-ссылку можно было спокойно кидать
 // рекрутёрам, не боясь счёта за API. Для "боевого" режима на своём сайте
-// выставь DEMO_MODE=false и свою модель через ANTHROPIC_MODEL.
+// выставь DEMO_MODE=false и свою модель через OPENROUTER_MODEL.
 const DEMO_MODE = process.env.DEMO_MODE !== 'false';
-const MODEL = DEMO_MODE ? 'claude-haiku-4-5' : (process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5-20250929');
+const MODEL = DEMO_MODE ? 'anthropic/claude-haiku-4.5' : (process.env.OPENROUTER_MODEL || 'anthropic/claude-sonnet-4.5');
 const MAX_TOKENS = DEMO_MODE ? 400 : 1024;
-const API_KEY = process.env.ANTHROPIC_API_KEY;
+const API_KEY = process.env.OPENROUTER_API_KEY;
 
 // Лимит на IP в демо-режиме — простая защита от накрутки счёта случайным
 // трафиком по публичной ссылке. In-memory, сбрасывается раз в сутки и при
@@ -46,33 +46,39 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const TOOLS = [
   {
-    name: 'check_availability',
-    description: 'Проверить, свободно ли время для услуги на конкретную дату, и узнать цену.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        service_id: { type: 'string', description: 'sup или wake' },
-        date: { type: 'string', description: 'дата в формате ГГГГ-ММ-ДД' },
-        time: { type: 'string', description: 'время начала в формате ЧЧ:ММ, 24ч' },
-        units: { type: 'number', description: 'количество часов (для sup) или сеансов по 30 мин (для wake)' },
+    type: 'function',
+    function: {
+      name: 'check_availability',
+      description: 'Проверить, свободно ли время для услуги на конкретную дату, и узнать цену.',
+      parameters: {
+        type: 'object',
+        properties: {
+          service_id: { type: 'string', description: 'sup или wake' },
+          date: { type: 'string', description: 'дата в формате ГГГГ-ММ-ДД' },
+          time: { type: 'string', description: 'время начала в формате ЧЧ:ММ, 24ч' },
+          units: { type: 'number', description: 'количество часов (для sup) или сеансов по 30 мин (для wake)' },
+        },
+        required: ['service_id', 'date', 'time', 'units'],
       },
-      required: ['service_id', 'date', 'time', 'units'],
     },
   },
   {
-    name: 'create_booking',
-    description: 'Создать подтверждённую бронь после того, как клиент согласился с временем и ценой.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        service_id: { type: 'string' },
-        date: { type: 'string' },
-        time: { type: 'string' },
-        units: { type: 'number' },
-        customer_name: { type: 'string' },
-        customer_contact: { type: 'string', description: 'телефон или @telegram клиента' },
+    type: 'function',
+    function: {
+      name: 'create_booking',
+      description: 'Создать подтверждённую бронь после того, как клиент согласился с временем и ценой.',
+      parameters: {
+        type: 'object',
+        properties: {
+          service_id: { type: 'string' },
+          date: { type: 'string' },
+          time: { type: 'string' },
+          units: { type: 'number' },
+          customer_name: { type: 'string' },
+          customer_contact: { type: 'string', description: 'телефон или @telegram клиента' },
+        },
+        required: ['service_id', 'date', 'time', 'units', 'customer_name', 'customer_contact'],
       },
-      required: ['service_id', 'date', 'time', 'units', 'customer_name', 'customer_contact'],
     },
   },
 ];
@@ -105,31 +111,29 @@ ${servicesList}
 - После успешной брони кратко подтверди номер брони, детали и сумму.`;
 }
 
-async function callClaude(messages) {
+async function callOpenRouter(messages) {
   if (!API_KEY) {
     throw new Error(
-      'ANTHROPIC_API_KEY не задан. Получи ключ на console.anthropic.com и запусти:\n' +
-      '  ANTHROPIC_API_KEY=sk-ant-... npm start'
+      'OPENROUTER_API_KEY не задан. Получи ключ на openrouter.ai/keys и запусти:\n' +
+      '  OPENROUTER_API_KEY=sk-or-... npm start'
     );
   }
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': API_KEY,
-      'anthropic-version': '2023-06-01',
+      authorization: `Bearer ${API_KEY}`,
     },
     body: JSON.stringify({
       model: MODEL,
       max_tokens: MAX_TOKENS,
-      system: systemPrompt(),
+      messages: [{ role: 'system', content: systemPrompt() }, ...messages],
       tools: TOOLS,
-      messages,
     }),
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Claude API ${res.status}: ${text}`);
+    throw new Error(`OpenRouter API ${res.status}: ${text}`);
   }
   return res.json();
 }
@@ -158,29 +162,26 @@ app.post('/api/chat', async (req, res) => {
 
     // Tool-use цикл: максимум 6 итераций, чтобы не зациклиться.
     for (let i = 0; i < 6; i++) {
-      const response = await callClaude(messages);
-      messages.push({ role: 'assistant', content: response.content });
+      const response = await callOpenRouter(messages);
+      const message = response.choices[0].message;
+      messages.push(message);
 
-      if (response.stop_reason !== 'tool_use') {
-        const textBlock = response.content.find((b) => b.type === 'text');
+      if (!message.tool_calls || !message.tool_calls.length) {
         return res.json({
-          reply: textBlock ? textBlock.text : '',
+          reply: message.content || '',
           messages,
         });
       }
 
-      const toolResults = [];
-      for (const block of response.content) {
-        if (block.type === 'tool_use') {
-          const result = runTool(block.name, block.input);
-          toolResults.push({
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: JSON.stringify(result),
-          });
-        }
+      for (const call of message.tool_calls) {
+        const args = JSON.parse(call.function.arguments);
+        const result = runTool(call.function.name, args);
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: JSON.stringify(result),
+        });
       }
-      messages.push({ role: 'user', content: toolResults });
     }
 
     return res.status(500).json({ error: 'Слишком много шагов инструментов подряд — что-то пошло не так.' });
@@ -195,6 +196,6 @@ app.get('/api/services', (req, res) => res.json({ services: SERVICES, workHours:
 app.listen(PORT, () => {
   console.log(`RoosterSUP booking agent listening on http://localhost:${PORT}`);
   if (!API_KEY) {
-    console.warn('⚠️  ANTHROPIC_API_KEY не задан — чат не заработает, пока не добавишь ключ.');
+    console.warn('⚠️  OPENROUTER_API_KEY не задан — чат не заработает, пока не добавишь ключ.');
   }
 });

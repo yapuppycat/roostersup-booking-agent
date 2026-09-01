@@ -1,10 +1,12 @@
 # RoosterSUP — ассистент бронирования (демо для портфолио)
 
-Небольшой, но настоящий пример агента на Claude API: клиент пишет в чат обычным языком
-("хочу сап завтра на 2 часа"), ассистент сам проверяет доступность через функцию
-`check_availability`, называет цену, и после согласия клиента создаёт бронь через
-`create_booking`. Это и есть tool use / agent architecture — то, что разбирают в курсах
-Anthropic Academy (Building with the Claude API, Introduction to Agent Skills).
+Небольшой, но настоящий пример агента на Claude (через OpenRouter — единый API поверх
+нескольких провайдеров моделей): клиент пишет в чат обычным языком ("хочу сап завтра на
+2 часа"), ассистент сам проверяет доступность через функцию `check_availability`,
+называет цену, и после согласия клиента создаёт бронь через `create_booking`. Это и есть
+tool use / agent architecture — концепция из курсов Anthropic Academy (Building with the
+Claude API, Introduction to Agent Skills), здесь реализованная через OpenAI-совместимый
+tool-calling формат OpenRouter.
 
 ## Что уже работает
 
@@ -32,22 +34,21 @@ Anthropic Academy (Building with the Claude API, Introduction to Agent Skills).
    ```
    npm install
    ```
-2. Получи ключ на [console.anthropic.com](https://console.anthropic.com) (курс
-   "Building with the Claude API" в Anthropic Academy как раз про это) и запусти:
+2. Получи ключ на [openrouter.ai/keys](https://openrouter.ai/keys) и запусти:
    ```
-   ANTHROPIC_API_KEY=sk-ant-... npm start
+   OPENROUTER_API_KEY=sk-or-... npm start
    ```
 3. Открой http://localhost:3000 — там чат.
 
 Без ключа сервер всё равно стартует и отдаёт страницу, но сам чат ответит понятной
-ошибкой ("ANTHROPIC_API_KEY не задан") вместо падения — это проверено.
+ошибкой ("OPENROUTER_API_KEY не задан") вместо падения — это проверено.
 
 ## Демо-режим (для публичной ссылки в портфолио)
 
 По умолчанию включён `DEMO_MODE=true`: модель — дешёвый Claude Haiku 4.5 ($1/$5 за млн
 токенов), `max_tokens` порезан до 400, и стоит лимит 20 сообщений в сутки на IP — чтобы
 ссылку можно было кидать рекрутёрам и не бояться счёта за API. Для "боевого" использования
-на своём сайте выстави `DEMO_MODE=false` и свою модель через `ANTHROPIC_MODEL`. Разбор
+на своём сайте выстави `DEMO_MODE=false` и свою модель через `OPENROUTER_MODEL`. Разбор
 того, зачем это сделано и как принималось это решение — в [`CASE_STUDY.md`](./CASE_STUDY.md).
 
 ## Как выложить как публичную ссылку (Render, бесплатно, ~10 минут)
@@ -65,8 +66,8 @@ Anthropic Academy (Building with the Claude API, Introduction to Agent Skills).
    ```
 3. На [render.com](https://render.com) → New → Web Service → подключи этот репозиторий.
    Render сам подхватит `render.yaml` (build: `npm install`, start: `npm start`).
-4. В настройках сервиса добавь переменную окружения `ANTHROPIC_API_KEY` (свой ключ с
-   console.anthropic.com) — `DEMO_MODE` и `DEMO_DAILY_LIMIT` уже прописаны в `render.yaml`.
+4. В настройках сервиса добавь переменную окружения `OPENROUTER_API_KEY` (свой ключ с
+   openrouter.ai/keys) — `DEMO_MODE` и `DEMO_DAILY_LIMIT` уже прописаны в `render.yaml`.
 5. Deploy. Получишь ссылку вида `https://roostersup-booking-agent.onrender.com`.
 
 Честно про бесплатный тариф Render: он "засыпает" через ~15 минут простоя, первое
